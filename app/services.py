@@ -686,6 +686,16 @@ def price_tiers(event: Event, limit: Optional[int] = None) -> list[dict]:
 # ── Settlement ─────────────────────────────────────────────────────────────
 
 
+def charge_note(event: Event, guest_count: int) -> str:
+    """Ledger note of a settlement charge, e.g. 'Teilnahme 09.12.2026 (+1 Gäste)'."""
+    note = f"Teilnahme {event.date.strftime('%d.%m.%Y')}"
+    if event.is_extra:
+        note = f"Zusatztermin {event.date.strftime('%d.%m.%Y')}"
+    if guest_count:
+        note += f" (+{guest_count} Gäste)"
+    return note
+
+
 def settle_event(db: Session, event: Event) -> tuple[int, Decimal, dict]:
     """Charge every member booking of the event against their credit.
 
@@ -702,11 +712,7 @@ def settle_event(db: Session, event: Event) -> tuple[int, Decimal, dict]:
     charged = 0
     for booking in event.bookings:
         amount = shares["member_share"] + booking.guest_count * shares["guest_share"]
-        note = f"Teilnahme {event.date.strftime('%d.%m.%Y')}"
-        if event.is_extra:
-            note = f"Zusatztermin {event.date.strftime('%d.%m.%Y')}"
-        if booking.guest_count:
-            note += f" (+{booking.guest_count} Gäste)"
+        note = charge_note(event, booking.guest_count)
         payment = Payment(
             member_id=booking.member_id,
             amount=-amount,
