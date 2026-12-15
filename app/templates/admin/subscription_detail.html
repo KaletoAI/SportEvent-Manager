@@ -13,6 +13,7 @@
     <div class="stat-card"><div class="value">{{ subscription.abo_price|euro }}</div><div class="label">Abo-Preis gesamt</div></div>
     <div class="stat-card"><div class="value">{{ subscription.default_price|euro }}</div><div class="label">Normalpreis gesamt</div></div>
     <div class="stat-card"><div class="value">{{ subscription.min_participants }}–{{ subscription.max_participants }}</div><div class="label">Teilnehmer (min–max)</div></div>
+    <div class="stat-card"><div class="value">{% if subscription.release_mode == 'rolling' %}{{ subscription.release_days_ahead }} T. vorher{% else %}sofort{% endif %}</div><div class="label">Buchbar für Mitglieder</div></div>
 </div>
 
 <div class="tabs" data-tabs>
@@ -77,7 +78,7 @@
 
 <div class="card">
     <h2>Gast-Link fürs ganze Abo</h2>
-    <p class="muted small">Ein fester Link für die ganze Saison: Er zeigt immer den nächsten Termin, buchbar ab {{ subscription.guest_days_ahead }} Tag{% if subscription.guest_days_ahead != 1 %}en{% endif %} vorher (einstellbar unter „Bearbeiten“).</p>
+    <p class="muted small">Ein fester Link für die ganze Saison: Er zeigt immer den nächsten Termin, buchbar ab {{ guest_days }} Tag{% if guest_days != 1 %}en{% endif %} vorher{% if guest_days < subscription.guest_days_ahead %} wegen des Vorlaufs für Mitglieder (Zusatztermine: {{ subscription.guest_days_ahead }} Tag{% if subscription.guest_days_ahead != 1 %}e{% endif %} vorher){% endif %}. Einstellbar unter „Bearbeiten“.</p>
     {{ ui.copy_link(abo_guest_link, "abo-guest-link") }}
     <form method="post" action="/admin/subscription/{{ subscription.id }}/guest-link/renew" class="mt-1"
           data-confirm="Neuen Gast-Link erzeugen? Der bisherige Link funktioniert danach nicht mehr.">
@@ -119,7 +120,7 @@
                 <td>{{ member.name }}</td>
                 <td data-label="E-Mail">{{ member.email }}</td>
                 <td class="num" data-label="Guthaben">{{ member.credit|euro }}</td>
-                <td data-label="Status">{% if member.is_super %}<span class="badge badge-info">Super</span> {% endif %}{% if member.is_active %}<span class="badge badge-success">Aktiv</span>{% else %}<span class="badge badge-danger">Inaktiv</span>{% endif %}</td>
+                <td data-label="Status">{% if member.is_super %}<span class="badge badge-info">Super</span> {% endif %}{% if subscription.release_mode == 'rolling' and member.release_days_ahead is not none %}<span class="badge badge-info">Vorlauf {{ member.release_days_ahead }} T.</span> {% endif %}{% if member.is_active %}<span class="badge badge-success">Aktiv</span>{% else %}<span class="badge badge-danger">Inaktiv</span>{% endif %}</td>
                 <td><a href="/admin/member/{{ member.id }}/edit" class="btn btn-outline btn-sm">Bearbeiten</a></td>
             </tr>
             {% endfor %}

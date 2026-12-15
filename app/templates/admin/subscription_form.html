@@ -84,6 +84,20 @@
             <input type="number" id="guest_days_ahead" inputmode="numeric" name="guest_days_ahead" min="0" max="365" value="{{ subscription.guest_days_ahead if subscription else 5 }}" required>
         </div>
         <p class="muted small">Der Abo-Gast-Link zeigt immer den nächsten Termin; Gäste können ihn erst so viele Tage vorher buchen.</p>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="release_mode">Freischaltung für Mitglieder</label>
+                <select id="release_mode" name="release_mode">
+                    <option value="all" {% if not subscription or subscription.release_mode != 'rolling' %}selected{% endif %}>Alle Termine sofort buchbar</option>
+                    <option value="rolling" {% if subscription and subscription.release_mode == 'rolling' %}selected{% endif %}>Termine mit Vorlauf freischalten</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="release_days_ahead">Vorlauf (Tage vorher buchbar)</label>
+                <input type="number" id="release_days_ahead" inputmode="numeric" name="release_days_ahead" min="0" max="365" value="{{ subscription.release_days_ahead if subscription else 14 }}" required>
+            </div>
+        </div>
+        <p class="muted small">Mit Vorlauf wird ein Termin erst so viele Tage vorher (ab 0 Uhr) für Mitglieder buchbar. Pro Mitglied lässt sich im Mitgliedsformular ein eigener Vorlauf setzen. Zusatztermine sind immer sofort buchbar. Gäste buchen nie vor den Mitgliedern: es gilt der spätere Tag aus Gast-Link- und Mitglieder-Vorlauf. Bestehende Buchungen bleiben bei Änderungen gültig. Eigene Gäste bringen Mitglieder erst ab dem Abo-Vorlauf mit, auch mit längerem eigenen Vorlauf. Achtung: Ist der Vorlauf kürzer als die freie Abmeldefrist, kann niemand mehr kostenlos abmelden.</p>
         <div class="form-group">
             <label for="door_code">Türcode für die ganze Saison</label>
             <input type="text" id="door_code" name="door_code" maxlength="50" autocomplete="off" value="{{ subscription.door_code if subscription else '' }}">

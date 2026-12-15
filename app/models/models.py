@@ -115,6 +115,16 @@ class Subscription(Base):
     guest_days_ahead: Mapped[int] = mapped_column(
         Integer, nullable=False, default=5
     )
+    # Booking release for members: "all" = every event bookable at once,
+    # "rolling" = a regular event becomes bookable release_days_ahead days
+    # before its date (Member.release_days_ahead overrides; extra events
+    # are always open). Single source: services.member_bookable_from.
+    release_mode: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="all"
+    )
+    release_days_ahead: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=14
+    )
     # Door code for the whole season; an event's own door_code wins
     # (services.door_code). Members see it, link guests once confirmed.
     door_code: Mapped[str] = mapped_column(String(50), nullable=False, default="")
@@ -209,6 +219,11 @@ class Member(Base):
     # steht als „Mit PayPal zahlen“-Button in Zahlungsmails, wenn es Empfänger ist.
     paypal_link: Mapped[str] = mapped_column(
         String(200), nullable=False, default=""
+    )
+    # Own booking lead time in days (Subscription.release_mode "rolling");
+    # None = the Abo's release_days_ahead applies.
+    release_days_ahead: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True, default=None
     )
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

@@ -9,7 +9,7 @@ from app import clock, services
 from app.auth import check_rate_limit
 from app.database import get_db
 from app.models.models import Event, GuestBooking, Subscription
-from app.templates import TemplateResponse
+from app.templates import TemplateResponse, format_date
 from app.web import client_ip, flash_redirect
 
 router = APIRouter()
@@ -50,6 +50,8 @@ def _event_page(request: Request, db: Session, event: Event, msg: str, mt: str):
             "max_share": services.guest_max_share(event),
             "cancelled": False,
             "expired": bool(event.settled_at) or event.date < clock.today(db),
+            # rolling release: not bookable yet → first day it will be
+            "locked_until": services.guest_locked_until(db, event),
             "msg": msg,
             "msg_type": mt,
         },
@@ -75,7 +77,7 @@ async def guest_abo_page(
         raise HTTPException(status_code=404, detail="Link nicht gefunden")
     today = clock.today(db)
     event = services.next_guest_event(db, sub, today)
-    if event and services.guest_bookable_from(sub, event) <= today:
+    if event and services.guest_release_date(sub, event) <= today:
         return _event_page(request, db, event, msg, mt)
     return TemplateResponse(
         "guest/abo.html",
@@ -84,7 +86,7 @@ async def guest_abo_page(
             "subscription": sub,
             "event": event,
             "bookable_from": (
-                services.guest_bookable_from(sub, event) if event else None
+                services.guest_release_date(sub, event) if event else None
             ),
             "msg": msg,
             "msg_type": mt,
@@ -136,6 +138,9 @@ async def guest_booking(
         return back("Termin ist abgesagt")
     if event.settled_at or event.date < clock.today(db):
         return back("Termin liegt in der Vergangenheit")
+    locked_until = services.guest_locked_until(db, event)
+    if locked_until:
+        return back(f"Dieser Termin ist erst ab {format_date(locked_until)} buchbar")
 
     gb = GuestBooking(event_id=event.id, email=email, name=name, count=count)
     db.add(gb)

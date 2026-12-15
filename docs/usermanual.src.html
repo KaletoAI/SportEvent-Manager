@@ -255,6 +255,7 @@ folgenden Angaben. Am besten schickst du sie ihm als komplette Liste.</p>
 <tr><td class="nowrap">Abmelden ohne Freigabe</td><td>Bis wie viele <strong>Stunden</strong> vor Beginn man sich frei abmelden darf.</td><td>48</td></tr>
 <tr><td class="nowrap">Abmelden mit Freigabe</td><td>Bis wie viele Stunden vorher eine Abmeldung noch möglich ist, aber ein Super-Mitglied zustimmen muss. <code>0</code> = bis zum Beginn.</td><td>12</td></tr>
 <tr><td class="nowrap">Gast-Link: buchbar ab</td><td>Wie viele <strong>Tage</strong> vor einem Termin Gäste ihn über den Abo-Gastlink buchen können (siehe Kapitel 5).</td><td>5</td></tr>
+<tr><td class="nowrap">Freischaltung / Vorlauf</td><td><em>Alle Termine sofort buchbar</em> (Standard) oder <em>Termine mit Vorlauf freischalten</em>: Dann wird ein Termin für Mitglieder erst so viele <strong>Tage</strong> vorher (ab 0 Uhr) buchbar. Im Mitgliedsformular kann der Admin pro Person einen <strong>eigenen Vorlauf</strong> setzen (leer = Abo-Standard). Zusatztermine sind immer sofort buchbar; Gäste buchen nie vor den Mitgliedern (auch eigene Gäste erst ab dem Abo-Vorlauf). Den Vorlauf nicht kürzer als die freie Abmeldefrist wählen. Bestehende Buchungen bleiben bei Änderungen gültig.</td><td>14</td></tr>
 <tr><td class="nowrap">Türcode (Saison)</td><td>Ein Code, der die ganze Saison gilt. Mitglieder sehen ihn in der App, Gäste mit bestätigter Buchung in der Mail. Hat jeder Termin einen eigenen Code, bleibt das Feld leer und der Code wird auf der Terminseite eingetragen.</td><td>34512</td></tr>
 <tr><td class="nowrap">Zahlungen gehen an</td><td>Entweder eine zentrale Kasse oder das Mitglied, das das Geld ausgelegt hat („Vorstrecker“, siehe unten).</td><td>Vorstrecker</td></tr>
 <tr><td class="nowrap">PayPal-Adresse</td><td>Die zentrale Adresse. Wird auch als Rückfallebene benutzt, wenn im Vorstrecker-Modus kein Mitglied infrage kommt.</td><td>kasse@example.com</td></tr>
@@ -447,7 +448,9 @@ liegt die Navigation mit drei Bereichen: <strong>📅 Termine</strong>,
 <p>Hier stehen alle kommenden Termine. Jede Karte zeigt Datum, Uhrzeit, freie
 Plätze, den Maximalpreis pro Person und deinen Status. Braucht die Halle einen
 Code, steht er als <strong>🔑 Türcode</strong> dabei, bei deinen Anmeldungen
-unter „Meine“ und in der Terminbeschreibung im Kalender-Abo ebenfalls.</p>
+unter „Meine“ und in der Terminbeschreibung im Kalender-Abo ebenfalls.
+Schaltet dein Abo Termine mit Vorlauf frei, steht bei noch gesperrten Terminen
+<strong>„Buchbar ab …“</strong> statt des Anmelden-Knopfs.</p>
 
 <div class="figrow">
   <figure>
@@ -690,7 +693,8 @@ abrechnen — auch nicht automatisch. So geht keine Anfrage unter.
 <p>Statt für jeden Termin einen eigenen Link zu verschicken, kannst du den
 <strong>Abo-Gastlink</strong> einmal in die Gruppe stellen. Er gilt die ganze
 Saison und zeigt immer den nächsten Termin — buchbar ab einigen Tagen vorher
-(Standard: 5).</p>
+(Standard: 5). Schaltet das Abo Termine mit Vorlauf frei, gilt für Gäste der
+spätere der beiden Tage: Gäste buchen nie vor den Mitgliedern.</p>
 
 <figure class="wide">
   <img src="screenshots/14c-super-abo-link.png" alt="Abo-Gastlink mit Kopieren-Knopf">

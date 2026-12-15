@@ -215,6 +215,8 @@ def _apply_subscription_form(sub: Subscription, f: dict) -> Optional[str]:
     sub.cancel_hours_free = f["cancel_hours_free"]
     sub.cancel_hours_approval = f["cancel_hours_approval"]
     sub.guest_days_ahead = f["guest_days_ahead"]
+    sub.release_mode = "rolling" if f["release_mode"] == "rolling" else "all"
+    sub.release_days_ahead = f["release_days_ahead"]
     sub.door_code = f["door_code"].strip()
     sub.paypal_address = f["paypal_address"].strip()
     sub.payout_mode = (
@@ -248,6 +250,8 @@ async def create_subscription(
     payout_mode: str = Form("central"),
     payment_mail_mode: str = Form("auto"),
     guest_days_ahead: int = Form(5, ge=0, le=365),
+    release_mode: str = Form("all"),
+    release_days_ahead: int = Form(14, ge=0, le=365),
     door_code: str = Form("", max_length=50),
     db: Session = Depends(get_db),
 ):
@@ -303,6 +307,8 @@ async def update_subscription(
     payout_mode: str = Form("central"),
     payment_mail_mode: str = Form("auto"),
     guest_days_ahead: int = Form(5, ge=0, le=365),
+    release_mode: str = Form("all"),
+    release_days_ahead: int = Form(14, ge=0, le=365),
     door_code: str = Form("", max_length=50),
     db: Session = Depends(get_db),
 ):
@@ -499,6 +505,7 @@ async def subscription_detail(
         {
             "request": request,
             "subscription": sub,
+            "guest_days": services.guest_link_days(sub),
             "events": events,
             "members": members,
             "debts": debts,
@@ -574,6 +581,20 @@ async def new_member_page(
     )
 
 
+RELEASE_DAYS_ERROR = "Eigener Vorlauf: ganze Zahl von 0 bis 365 Tagen oder leer"
+
+
+def _parse_release_days(value: str) -> tuple[bool, Optional[int]]:
+    """Optional per-member lead time from the member form: empty → None
+    (the Abo's value applies), else 0..365. Returns (ok, value)."""
+    value = value.strip()
+    if not value:
+        return True, None
+    if not (value.isascii() and value.isdigit()) or int(value) > 365:
+        return False, None
+    return True, int(value)
+
+
 @router.post(
     "/subscription/{sub_id}/members/new", dependencies=[Depends(require_admin)]
 )
@@ -584,11 +605,19 @@ async def create_member(
     email: str = Form(..., max_length=200),
     paypal_address: str = Form("", max_length=200),
     credit: float = Form(0.0, ge=-100000, le=100000),
+    release_days_ahead: str = Form("", max_length=10),
     db: Session = Depends(get_db),
 ):
     sub = db.query(Subscription).filter(Subscription.id == sub_id).first()
     if not sub:
         return _redirect("Abo nicht gefunden", mt="error")
+    ok, own_release = _parse_release_days(release_days_ahead)
+    if not ok:
+        return _redirect(
+            RELEASE_DAYS_ERROR,
+            f"/admin/subscription/{sub_id}/members/new",
+            mt="error",
+        )
     name = services.clean_name(name)
     email = services.normalize_email(email)
     paypal_address = paypal_address.strip()
@@ -614,6 +643,7 @@ async def create_member(
         email=email,
         paypal_address=paypal_address,
         credit=Decimal("0.00"),
+        release_days_ahead=own_release,
     )
     db.add(member)
     services.upsert_person(db, name, email, paypal_address)
@@ -747,11 +777,17 @@ async def update_member(
     paypal_link: str = Form("", max_length=200),
     is_active: str | None = Form(None),
     is_super: str | None = Form(None),
+    release_days_ahead: str = Form("", max_length=10),
     db: Session = Depends(get_db),
 ):
     member = db.query(Member).filter(Member.id == member_id).first()
     if not member:
         return _redirect("Mitglied nicht gefunden", mt="error")
+    ok, own_release = _parse_release_days(release_days_ahead)
+    if not ok:
+        return _redirect(
+            RELEASE_DAYS_ERROR, f"/admin/member/{member_id}/edit", mt="error"
+        )
     name = services.clean_name(name)
     email = services.normalize_email(email)
     paypal_address = paypal_address.strip()
@@ -785,6 +821,7 @@ async def update_member(
     # Unchecked checkboxes are absent from the form body
     member.is_active = is_active is not None
     member.is_super = is_super is not None
+    member.release_days_ahead = own_release
     if not member.is_active:
         # Deactivated members don't move up from waitlists any more
         db.query(WaitlistEntry).filter(WaitlistEntry.member_id == member.id).delete(
@@ -1123,6 +1160,8 @@ async def create_extra_event(
 
 
 # ── Buchungen durch den Admin (Test & Verwaltung) ─────────────────────────
+# Bewusst ohne Vorlauf-Prüfung (services.is_released): der Admin darf jeden
+# offenen Termin direkt buchen, auch vor der Freischaltung.
 
 
 @router.post("/event/{event_id}/book-member", dependencies=[Depends(require_admin)])

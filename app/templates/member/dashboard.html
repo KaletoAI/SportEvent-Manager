@@ -106,12 +106,16 @@
                 <span class="muted small">Abmelden nicht mehr möglich</span>
                 {% endif %}
                 {% endif %}
-                {% elif free_by_event[event.id] > 0 %}
+                {% elif event.id in locked_until and event.id not in waitlist_pos %}
+                <span class="badge badge-info">Buchbar ab {{ locked_until[event.id]|date_de }}</span>
+                {% elif free_by_event[event.id] > 0 and event.id not in locked_until %}
                 <form method="post" action="/member/event/{{ event.id }}/book" class="book-form">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    {% if event.id not in guests_locked %}
                     <label for="guests-{{ event.id }}" class="mb-0 small">Gäste:</label>
                     <input type="number" id="guests-{{ event.id }}" name="guest_count" min="0"
                            max="{{ free_by_event[event.id] - 1 }}" value="0" inputmode="numeric" title="Anzahl Gäste">
+                    {% endif %}
                     <button type="submit" class="btn btn-primary btn-sm">Anmelden</button>
                 </form>
                 {% else %}
@@ -134,6 +138,9 @@
         </div>
         {% endfor %}
     </div>
+    {% if subscription.release_mode == 'rolling' %}
+    <p class="msg msg-info mt-1">Termine werden für dich {{ release_days }} Tag{% if release_days != 1 %}e{% endif %} vorher (ab 0 Uhr) zum Buchen freigeschaltet. Zusatztermine sind sofort buchbar.</p>
+    {% endif %}
     <p class="muted small mt-1">Der endgültige Preis pro Person steht bei der Abrechnung fest: Termin-Budget ÷ Teilnehmerzahl. Gäste zahlen den Anteil vom Normalpreis. Ein Termin findet erst ab der Mindestteilnehmerzahl statt. Kostenlos abmelden: bis {{ subscription.cancel_hours_free }} Stunden vor Beginn{% if subscription.cancel_hours_approval < subscription.cancel_hours_free %}, danach bis {{ subscription.cancel_hours_approval }} Stunden vorher nur mit Freigabe{% endif %}.</p>
     {% else %}
     <p class="muted">Keine kommenden Termine.</p>
@@ -400,7 +407,7 @@
 
 <div class="card">
     <h2>Gast-Link fürs ganze Abo</h2>
-    <p class="muted small">Ein fester Link für die ganze Saison — z. B. für die Gruppe. Er zeigt immer den nächsten Termin, für Gäste buchbar ab {{ subscription.guest_days_ahead }} Tag{% if subscription.guest_days_ahead != 1 %}en{% endif %} vorher.</p>
+    <p class="muted small">Ein fester Link für die ganze Saison — z. B. für die Gruppe. Er zeigt immer den nächsten Termin, für Gäste buchbar ab {{ guest_days }} Tag{% if guest_days != 1 %}en{% endif %} vorher{% if guest_days < subscription.guest_days_ahead %} wegen des Vorlaufs für Mitglieder (Zusatztermine: {{ subscription.guest_days_ahead }} Tag{% if subscription.guest_days_ahead != 1 %}e{% endif %} vorher){% endif %}.</p>
     {{ ui.copy_link(abo_guest_link, "abo-guest-link") }}
 </div>
 

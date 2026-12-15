@@ -412,8 +412,67 @@ def next_guest_event(
 
 
 def guest_bookable_from(subscription: Subscription, event: Event) -> date:
-    """First day guests can book `event` via the Abo-wide link."""
+    """First day guests can book `event` via the Abo-wide link (without
+    the rolling release; see guest_release_date)."""
     return event.date - timedelta(days=subscription.guest_days_ahead)
+
+
+# ── Rolling booking release ────────────────────────────────────────────────
+
+
+def member_release_days(
+    subscription: Subscription, member: Optional[Member] = None
+) -> int:
+    """Booking lead time in days: the member's own value, else the Abo's."""
+    if member is not None and member.release_days_ahead is not None:
+        return member.release_days_ahead
+    return subscription.release_days_ahead
+
+
+def member_bookable_from(
+    subscription: Subscription, event: Event, member: Optional[Member] = None
+) -> Optional[date]:
+    """First day `member` may book `event`; None = no restriction (mode
+    "all", or an extra event — those are always open)."""
+    if subscription.release_mode != "rolling" or event.is_extra:
+        return None
+    return event.date - timedelta(days=member_release_days(subscription, member))
+
+
+def is_released(db: Session, event: Event, member: Optional[Member] = None) -> bool:
+    """Whether `member` may book `event` today (clock.today)."""
+    from app import clock
+
+    start = member_bookable_from(event.subscription, event, member)
+    return start is None or start <= clock.today(db)
+
+
+def guest_release_date(subscription: Subscription, event: Event) -> date:
+    """First day guests can book `event` via the Abo-wide link: never
+    before the members (the Abo's lead time, not a member override)."""
+    member_start = member_bookable_from(subscription, event)
+    guest_start = guest_bookable_from(subscription, event)
+    return max(guest_start, member_start) if member_start else guest_start
+
+
+def guest_link_days(subscription: Subscription) -> int:
+    """Days before a regular event the Abo-wide guest link opens it (for
+    display; matches guest_release_date)."""
+    if subscription.release_mode == "rolling":
+        return min(subscription.guest_days_ahead, subscription.release_days_ahead)
+    return subscription.guest_days_ahead
+
+
+def guest_locked_until(db: Session, event: Event) -> Optional[date]:
+    """For the per-event guest link: None when bookable now, else the
+    first day it will be. Only the rolling release applies here (in mode
+    "all" the event link stays bookable at once, as before)."""
+    from app import clock
+
+    start = member_bookable_from(event.subscription, event)
+    if start is None or start <= clock.today(db):
+        return None
+    return start
 
 
 # ── Guest requests (confirmation by super members) ────────────────────────

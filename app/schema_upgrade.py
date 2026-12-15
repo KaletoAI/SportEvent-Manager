@@ -109,6 +109,18 @@ def upgrade(engine: Engine) -> None:
                 "NOT NULL DEFAULT 5"
             )
 
+        # subscriptions: rolling booking release for members
+        if "release_mode" not in sub_cols:
+            conn.exec_driver_sql(
+                "ALTER TABLE subscriptions ADD COLUMN release_mode VARCHAR(10) "
+                "NOT NULL DEFAULT 'all'"
+            )
+        if "release_days_ahead" not in sub_cols:
+            conn.exec_driver_sql(
+                "ALTER TABLE subscriptions ADD COLUMN release_days_ahead INTEGER "
+                "NOT NULL DEFAULT 14"
+            )
+
         # subscriptions: automatic vs. manually triggered payment mails
         if "payment_mail_mode" not in sub_cols:
             conn.exec_driver_sql(
@@ -174,6 +186,10 @@ def upgrade(engine: Engine) -> None:
             conn.exec_driver_sql(
                 "ALTER TABLE members ADD COLUMN paypal_link VARCHAR(200) "
                 "NOT NULL DEFAULT ''"
+            )
+        if "release_days_ahead" not in member_cols:
+            conn.exec_driver_sql(
+                "ALTER TABLE members ADD COLUMN release_days_ahead INTEGER"
             )
 
         # sessions: admin MFA flag (existing admin sessions = unverified)

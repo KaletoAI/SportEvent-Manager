@@ -26,7 +26,9 @@
 
 <div class="card narrow">
     <h2>{{ subscription.name }} — jetzt buchen</h2>
-    {% if available > 0 %}
+    {% if locked_until %}
+    <p class="msg msg-info">Dieser Termin ist ab <strong>{{ locked_until|date_de }}</strong> buchbar. Schau dann einfach wieder über diesen Link vorbei.</p>
+    {% elif available > 0 %}
     {% if needs_approval %}
     <p class="msg msg-info">Die Mindestteilnehmerzahl ist erreicht: Deine Buchung wird als Anfrage gespeichert und muss noch von einem Plus-Mitglied bestätigt werden. Du bekommst dann eine E-Mail.</p>
     {% endif %}

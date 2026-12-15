@@ -362,6 +362,16 @@ async def dashboard(
     tiers_by_event = {
         e.id: services.price_tiers(e, limit=3) for e in upcoming_events
     }
+    # Vorlauf-Modus: noch nicht freigeschaltete Termine → erster Buchungstag
+    locked_until = {}
+    guests_locked = set()  # eigener Vorlauf ja, Gäste erst ab Abo-Vorlauf
+    for e in upcoming_events:
+        start = services.member_bookable_from(member.subscription, e, member)
+        if start and start > today:
+            locked_until[e.id] = start
+        abo_start = services.member_bookable_from(member.subscription, e)
+        if abo_start and abo_start > today:
+            guests_locked.add(e.id)
     # Warteliste: Länge pro Termin + eigene Position (1-basiert)
     waitlists = services.waitlist_members(db, [e.id for e in upcoming_events])
     waitlist_count = {eid: len(ids) for eid, ids in waitlists.items()}
@@ -567,6 +577,10 @@ async def dashboard(
             "today": today,
             "date_override": clock.get_override(db),
             "upcoming_events": upcoming_events,
+            "locked_until": locked_until,
+            "guests_locked": guests_locked,
+            "release_days": services.member_release_days(sub, member),
+            "guest_days": services.guest_link_days(sub),
             "past_events": past_events,
             "my_bookings": my_bookings,
             "my_bookings_by_event": my_bookings_by_event,
@@ -641,6 +655,18 @@ async def book_event(
         return _redirect("Termin ist bereits abgerechnet", mt="error")
     if event.date < clock.today(db):
         return _redirect("Vergangene Termine können nicht gebucht werden", mt="error")
+    if not services.is_released(db, event, member):
+        start = services.member_bookable_from(event.subscription, event, member)
+        return _redirect(
+            f"Dieser Termin ist erst ab {format_date(start)} buchbar", mt="error"
+        )
+    if guest_count and not services.is_released(db, event):
+        # Eigener (längerer) Vorlauf gilt nur für dich: Gäste nie vor den
+        # anderen Mitgliedern, also erst ab dem Abo-Vorlauf.
+        start = services.member_bookable_from(event.subscription, event)
+        return _redirect(
+            f"Gäste kannst du erst ab {format_date(start)} mitbringen", mt="error"
+        )
 
     existing = (
         db.query(Booking)
@@ -895,6 +921,11 @@ async def join_waitlist(
         return _redirect("Termin nicht gefunden", mt="error")
     if event.is_cancelled or event.settled_at or event.date < clock.today(db):
         return _redirect("Für diesen Termin gibt es keine Warteliste", mt="error")
+    if not services.is_released(db, event, member):
+        start = services.member_bookable_from(event.subscription, event, member)
+        return _redirect(
+            f"Dieser Termin ist erst ab {format_date(start)} buchbar", mt="error"
+        )
     if (
         db.query(Booking)
         .filter(Booking.event_id == event_id, Booking.member_id == member.id)

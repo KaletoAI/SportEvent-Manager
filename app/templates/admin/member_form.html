@@ -55,6 +55,11 @@
             <input type="text" id="paypal_link" name="paypal_link" value="{{ member.paypal_link }}" maxlength="200" inputmode="url" autocomplete="off" placeholder="https://paypal.me/name">
         </div>
         {% endif %}
+        <div class="form-group">
+            <label for="release_days_ahead">Eigener Vorlauf (Tage, leer = Abo-Standard {{ subscription.release_days_ahead }})</label>
+            <input type="number" id="release_days_ahead" name="release_days_ahead" min="0" max="365" inputmode="numeric" value="{{ member.release_days_ahead if member and member.release_days_ahead is not none else '' }}">
+        </div>
+        <p class="muted small">Nur wirksam, wenn das Abo Termine mit Vorlauf freischaltet{% if subscription.release_mode != 'rolling' %} (derzeit: alle Termine sofort buchbar){% endif %}.</p>
         <p class="muted small">Kein Passwort nötig — Mitglieder melden sich per Login-Link an ihre E-Mail-Adresse an.</p>
         {% if not member %}
         <div class="form-group">
