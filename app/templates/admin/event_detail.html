@@ -97,8 +97,8 @@
         </thead>
         <tbody>
             {% for t in tiers %}
-            <tr{% if t.n == total_booked %} class="total"{% endif %}>
-                <td class="num">{{ t.n }}{% if t.n == total_booked %} (aktuell){% endif %}</td>
+            <tr{% if t.n == shares.participants %} class="total"{% endif %}>
+                <td class="num">{{ t.n }}{% if t.n == shares.participants %} (aktuell){% endif %}</td>
                 <td class="num">{{ t.member|euro }}</td>
                 {% if not event.is_extra %}<td class="num">{{ t.guest|euro }}</td>{% endif %}
             </tr>

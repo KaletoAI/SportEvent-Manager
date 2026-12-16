@@ -118,6 +118,21 @@ def count_booked(db: Session, event_id: str) -> int:
     return int(member_spots) + int(guest_spots)
 
 
+def count_confirmed(db: Session, event_id: str) -> int:
+    """Participants who actually take part and pay: count_booked without
+    open guest requests. Those reserve their spots (capacity, waitlist) but
+    must not lower anybody's price before a super member confirmed them."""
+    pending = (
+        db.query(func.coalesce(func.sum(GuestBooking.count), 0))
+        .filter(
+            GuestBooking.event_id == event_id,
+            GuestBooking.confirmed_at.is_(None),
+        )
+        .scalar()
+    )
+    return count_booked(db, event_id) - int(pending)
+
+
 async def remove_booking(
     db: Session, booking: Booking | GuestBooking
 ) -> list[Member]:
@@ -731,7 +746,9 @@ def event_shares(db: Session, event: Event) -> dict:
             "member_share": event.settled_member_share,
             "guest_share": event.settled_guest_share,
         }
-    participants = count_booked(db, event.id)
+    # Offene Gast-Anfragen zahlen (noch) nicht mit — sonst sinkt der Preis
+    # für alle, bevor die Anfrage bestätigt ist.
+    participants = count_confirmed(db, event.id)
     return {
         "participants": participants,
         "member_share": per_person_share(event.abo_budget, participants),

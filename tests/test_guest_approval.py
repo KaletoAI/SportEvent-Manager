@@ -85,6 +85,30 @@ def test_above_minimum_becomes_request(client, db, seed, ev, outbox):
     assert "ist bestätigt" not in page.text
 
 
+def test_open_request_does_not_lower_the_price(client, db, seed, ev, outbox):
+    """Prod 16.12.2026: Die unbestätigte Anfrage des 5. zählte beim Preis
+    schon mit (22 statt 27,50 €). Sie reserviert nur den Platz."""
+    from decimal import Decimal
+
+    _add_member_booking(db, seed, ev, guests=1)  # 2 Teilnehmer
+    _book(client, ev)  # Anfrage → 3 Plätze belegt
+    assert services.count_booked(db, ev.id) == 3
+    assert services.count_confirmed(db, ev.id) == 2
+    shares = services.event_shares(db, ev)
+    assert shares["participants"] == 2
+    assert shares["member_share"] == Decimal("4.00")  # 8 / 2, nicht 8 / 3
+    assert shares["guest_share"] == Decimal("5.00")
+    # Preisstaffel markiert die bestätigte Zahl als „aktuell“
+    admin_login(client)
+    page = client.get(f"/admin/event/{ev.id}").text
+    assert "2 (aktuell)" in page and "3 (aktuell)" not in page
+    # Nach der Bestätigung zählt der Gast mit
+    gb = _gb(db)
+    gb.confirmed_at = datetime.now()
+    db.commit()
+    assert services.event_shares(db, ev)["participants"] == 3
+
+
 def test_booking_straddling_minimum_is_request(client, db, seed, ev, outbox):
     _add_member_booking(db, seed, ev)  # 1 belegt
     _book(client, ev, count=2)  # → 3, reicht über die Mindestzahl 2
