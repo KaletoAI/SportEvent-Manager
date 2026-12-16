@@ -142,6 +142,23 @@ async def guest_booking(
     if locked_until:
         return back(f"Dieser Termin ist erst ab {format_date(locked_until)} buchbar")
 
+    # Eine Buchung pro Adresse und Termin (auch wenn der Admin sie angelegt
+    # hat): keine zweite anlegen, keine zweite Anfrage an die Supers. Die
+    # Details gehen nur per Mail an die hinterlegte Adresse, nie auf die Seite.
+    existing = services.find_guest_booking(db, event.id, email)
+    if existing:
+        if existing.confirmed_at:
+            await services.send_guest_confirmation(db, existing)
+            return back(
+                "Mit dieser E-Mail-Adresse bist du für diesen Termin bereits "
+                "angemeldet. Wir haben dir die Bestätigung noch einmal geschickt. "
+                "Für weitere Personen melde dich bitte beim Organisator."
+            )
+        return back(
+            "Mit dieser E-Mail-Adresse gibt es für diesen Termin bereits eine "
+            "Anfrage. Sie wartet noch auf Bestätigung – du bekommst eine Mail."
+        )
+
     gb = GuestBooking(event_id=event.id, email=email, name=name, count=count)
     db.add(gb)
     db.flush()

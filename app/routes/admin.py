@@ -1223,13 +1223,26 @@ async def admin_book_guest(
         return _redirect("Termin ist bereits abgerechnet", back, mt="error")
     if event.is_cancelled:
         return _redirect("Termin ist abgesagt", back, mt="error")
-    db.add(GuestBooking(event_id=event_id, name=name, email=email, count=count))
+    existing = services.find_guest_booking(db, event_id, email)
+    if existing:
+        return _redirect(
+            f"{email} ist für diesen Termin bereits als Gast „{existing.name}“ "
+            "eingetragen",
+            back,
+            mt="error",
+        )
+    gb = GuestBooking(event_id=event_id, name=name, email=email, count=count)
+    db.add(gb)
     db.flush()
     if services.count_booked(db, event_id) > event.max_participants:
         db.rollback()
         return _redirect("Termin ist ausgebucht", back, mt="error")
     db.commit()
-    return _redirect(f"Gast „{name}“ ({count} Pers.) angemeldet", back)
+    # Mit E-Mail erfährt der Gast von der Anmeldung (Preis, Empfänger, Türcode)
+    # — sonst meldet er sich über den Link ein zweites Mal an.
+    await services.send_guest_confirmation(db, gb)
+    mailed = " – Bestätigung per Mail verschickt" if email else ""
+    return _redirect(f"Gast „{name}“ ({count} Pers.) angemeldet{mailed}", back)
 
 
 @router.post("/booking/{booking_id}/delete", dependencies=[Depends(require_admin)])

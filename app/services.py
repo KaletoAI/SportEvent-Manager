@@ -551,6 +551,19 @@ def member_page_url(subscription_id: str, tab: str) -> str:
     return app_url(f"member/dashboard?tab={tab}&abo={subscription_id}")
 
 
+def find_guest_booking(db: Session, event_id: str, email: str) -> Optional[GuestBooking]:
+    """The guest booking of this (normalised) address for the event, if any —
+    one booking per address and event, whoever created it."""
+    if not email:
+        return None
+    return (
+        db.query(GuestBooking)
+        .filter(GuestBooking.event_id == event_id, GuestBooking.email == email)
+        .order_by(GuestBooking.id)
+        .first()
+    )
+
+
 def guest_booking_url(gb: GuestBooking) -> str:
     return app_url(f"g/{gb.event.public_token}/buchung/{gb.token}")
 
