@@ -416,6 +416,7 @@ nav > strong {
 .copy-row input { flex: 1; font-size: 0.85rem; }
 .paid-form { display: flex; gap: 0.35rem; align-items: center; flex-wrap: nowrap; }
 .paid-form input[type="number"] { width: 5.5rem; }
+.recipient-select { width: auto; min-width: 9rem; max-width: 14rem; }
 details > summary { cursor: pointer; }
 details > summary strong { color: var(--primary); }
 details > summary::marker { color: var(--primary); }

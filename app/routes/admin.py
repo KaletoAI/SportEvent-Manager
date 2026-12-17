@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app import clock, mfa, services
 from app.auth import (
@@ -754,6 +754,11 @@ async def edit_member_page(
     bookings_count = (
         db.query(Booking).filter(Booking.member_id == member_id).count()
     )
+    guest_paid_count = (
+        db.query(GuestBooking)
+        .filter(GuestBooking.paid_member_id == member_id)
+        .count()
+    )
     return TemplateResponse(
         "admin/member_form.html",
         {
@@ -762,7 +767,9 @@ async def edit_member_page(
             "member": member,
             "payments": payments,
             "other_members": other_members,
-            "deletable": bookings_count == 0 and not payments,
+            "deletable": (
+                bookings_count == 0 and not payments and guest_paid_count == 0
+            ),
         },
     )
 
@@ -886,9 +893,14 @@ async def delete_member(
         return _redirect("Mitglied nicht gefunden", mt="error")
     bookings = db.query(Booking).filter(Booking.member_id == member_id).count()
     payments = db.query(Payment).filter(Payment.member_id == member_id).count()
-    if bookings or payments:
+    guest_paid = (
+        db.query(GuestBooking)
+        .filter(GuestBooking.paid_member_id == member_id)
+        .count()
+    )
+    if bookings or payments or guest_paid:
         return _redirect(
-            f"„{member.name}“ hat {bookings} Anmeldungen und {payments} "
+            f"„{member.name}“ hat {bookings} Anmeldungen und {payments + guest_paid} "
             "Kontobewegungen – bitte stattdessen deaktivieren",
             f"/admin/member/{member_id}/edit",
             mt="error",
@@ -953,16 +965,20 @@ async def event_detail(
         return _redirect("Termin nicht gefunden", mt="error")
     bookings = db.query(Booking).filter(Booking.event_id == event_id).all()
     guest_bookings = (
-        db.query(GuestBooking).filter(GuestBooking.event_id == event_id).all()
+        db.query(GuestBooking)
+        .options(joinedload(GuestBooking.paid_member))
+        .filter(GuestBooking.event_id == event_id)
+        .all()
     )
     booked_member_ids = {b.member_id for b in bookings}
-    available_members = [
-        m
-        for m in db.query(Member)
+    active_members = (
+        db.query(Member)
         .filter(Member.subscription_id == event.subscription_id, Member.is_active)
         .order_by(Member.name)
         .all()
-        if m.id not in booked_member_ids
+    )
+    available_members = [
+        m for m in active_members if m.id not in booked_member_ids
     ]
     total_booked = services.count_booked(db, event_id)
     shares = services.event_shares(db, event)
@@ -982,7 +998,9 @@ async def event_detail(
             "subscription": event.subscription,
             "bookings": bookings,
             "guest_bookings": guest_bookings,
+            "active_members": active_members,
             "available_members": available_members,
+            "payee": services.payee_info(db, event.subscription),
             "total_booked": total_booked,
             "bookings_total": bookings_total,
             "guest_link": guest_link,
@@ -1339,6 +1357,7 @@ async def admin_guest_paid(
     request: Request,
     gb_id: str,
     amount: float = Form(..., gt=0, le=100000),
+    recipient_id: str = Form("", max_length=20),
     db: Session = Depends(get_db),
 ):
     gb = db.query(GuestBooking).filter(GuestBooking.id == gb_id).first()
@@ -1347,7 +1366,14 @@ async def admin_guest_paid(
     back = f"/admin/event/{gb.event_id}"
     if gb.paid_at:
         return _redirect("Bereits als bezahlt markiert", back, mt="error")
-    recipient = services.mark_guest_paid(db, gb, Decimal(str(amount)))
+    recipient, err = services.resolve_guest_payment_recipient(
+        db, gb.event.subscription, recipient_id
+    )
+    if err:
+        return _redirect(err, back, mt="error")
+    recipient = services.mark_guest_paid(
+        db, gb, Decimal(str(amount)), recipient=recipient
+    )
     info = f" – Gegenbuchung bei {recipient.name}" if recipient else ""
     return _redirect(
         f"Zahlung von {gb.name} erfasst: {format_euro(amount)}{info}", back

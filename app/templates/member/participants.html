@@ -136,9 +136,10 @@
     <div class="table-wrap">
     <table class="table-stack">
         <thead>
-            <tr><th>Name</th>{% if member.is_super %}<th>E-Mail</th>{% endif %}<th class="num">Personen</th>{% if member.is_super %}<th class="num">Anteil</th><th>Bezahlt</th>{% endif %}{% if can_remove %}<th></th>{% endif %}</tr>
+            <tr><th>Name</th>{% if member.is_super %}<th>E-Mail</th>{% endif %}<th class="num">Personen</th>{% if member.is_super %}<th class="num">Anteil</th><th>Bezahlt an</th><th>Bezahlt</th>{% endif %}{% if can_remove %}<th></th>{% endif %}</tr>
         </thead>
         <tbody>
+            {% set require_choice = payee.member_id and payee.member_id != member.id %}
             {% for g in guest_bookings %}
             <tr>
                 <td>{{ g.name }}{% if not g.confirmed_at and not member.is_super %} <span class="badge badge-warning">Anfrage</span>{% endif %}</td>
@@ -146,33 +147,7 @@
                 <td class="num" data-label="Personen">{{ g.count }}</td>
                 {% if member.is_super %}
                 <td class="num" data-label="Anteil">{{ (g.count * shares.guest_share)|euro }}</td>
-                <td data-label="Bezahlt">
-                    {% if not g.confirmed_at %}
-                    <span class="badge badge-warning">⏳ Anfrage</span>
-                    <div class="actions mt-1">{{ ui.guest_request_buttons("/member/guest-booking/" ~ g.id, g, csrf_token) }}</div>
-                    {% elif g.paid_at %}
-                    <div class="paid-form">
-                        <span class="badge badge-success">✓ {{ g.paid_amount|euro }}</span>
-                        {% if not g.paid_member_id or g.paid_member_id == member.id %}
-                        <form method="post" action="/member/guest-booking/{{ g.id }}/unpaid" class="inline"
-                              data-confirm="Bezahlt-Markierung von {{ g.name }} zurücknehmen?{% if g.paid_member_id %} Die Buchung im Kontoauszug wird wieder entfernt.{% endif %}">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                            <button type="submit" class="btn btn-outline btn-sm">Zurücknehmen</button>
-                        </form>
-                        {% endif %}
-                    </div>
-                    {% elif payee.member_id and payee.member_id != member.id %}
-                    <span class="muted small">offen – hakt {{ payee.name }} ab</span>
-                    {% else %}
-                    <form method="post" action="/member/guest-booking/{{ g.id }}/paid" class="paid-form"
-                          data-confirm="Zahlung von {{ g.name }} als erhalten verbuchen?">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <input type="number" name="amount" min="0.01" step="0.01" inputmode="decimal"
-                               aria-label="Erhaltener Betrag" value="{{ '%.2f'|format(g.count * shares.guest_share) }}" title="Erhaltener Betrag in Euro">
-                        <button type="submit" class="btn btn-primary btn-sm">Bezahlt ✓</button>
-                    </form>
-                    {% endif %}
-                </td>
+                {{ ui.guest_paid_cells("/member/guest-booking/" ~ g.id, g, g.count * shares.guest_share, event.subscription, payee, active_members, csrf_token, require_choice=require_choice) }}
                 {% endif %}
                 {% if can_remove %}
                 <td class="cell-action">{% if g.confirmed_at and not g.paid_at and removable(g.count) %}{{ ui.trash_button("/member/guest-booking/" ~ g.id ~ "/remove", g.name ~ " entfernen", "Gastbuchung von " ~ g.name ~ " entfernen?" ~ (" " ~ g.name ~ " bekommt eine E-Mail." if g.email else ""), csrf_token) }}{% endif %}</td>
@@ -183,7 +158,7 @@
     </table>
     </div>
     {% if member.is_super %}
-    <p class="muted small">Anteil per PayPal einsammeln und hier abhaken. Im Vorstreck-Modell sinkt dabei das Guthaben des Zahlungsempfängers um den erhaltenen Betrag (Gegenbuchung) – deshalb hakt nur er selbst ab.</p>
+    <p class="muted small">Anteil per PayPal einsammeln und hier abhaken. Das Guthaben der unter „Bezahlt an“ gewählten Person sinkt um den erhaltenen Betrag (Gegenbuchung).</p>
     {% endif %}
     {% else %}
     <p class="muted">Keine Gastbuchungen.</p>

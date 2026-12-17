@@ -407,6 +407,7 @@ class GuestBooking(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     event: Mapped["Event"] = relationship()
+    paid_member: Mapped[Optional["Member"]] = relationship()
 
 
 class WaitlistEntry(Base):

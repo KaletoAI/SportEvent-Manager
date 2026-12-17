@@ -1111,18 +1111,61 @@ def record_transfer(
     db.commit()
 
 
+_DEFAULT_RECIPIENT = object()
+
+
+def resolve_guest_payment_recipient(
+    db: Session,
+    subscription: Subscription,
+    recipient_id: str,
+    actor_member: Optional[Member] = None,
+) -> tuple[Optional[Member], Optional[str]]:
+    """Validiert den gewählten Empfänger einer Gastzahlung ('central', '' oder
+    member_id). Gibt (recipient, fehlertext) zurück; recipient=None bedeutet
+    zentrale Kasse ohne Gegenbuchung."""
+    payee = payee_info(db, subscription)
+    allow_central = subscription.payout_mode == "central" or not payee["member_id"]
+    if recipient_id == "central":
+        if allow_central:
+            return None, None
+        return None, "Ungültiger Zahlungsempfänger"
+    if not recipient_id:
+        if (
+            actor_member is not None
+            and payee["member_id"]
+            and payee["member_id"] != actor_member.id
+        ):
+            return None, "Bitte Zahlungsempfänger auswählen"
+        if payee["member_id"]:
+            return db.get(Member, payee["member_id"]), None
+        return None, None
+    recipient = db.get(Member, recipient_id)
+    if (
+        not recipient
+        or recipient.subscription_id != subscription.id
+        or not recipient.is_active
+    ):
+        return None, "Ungültiger Zahlungsempfänger"
+    return recipient, None
+
+
 def mark_guest_paid(
-    db: Session, gb: GuestBooking, amount: Decimal
+    db: Session,
+    gb: GuestBooking,
+    amount: Decimal,
+    recipient: Optional[Member] | object = _DEFAULT_RECIPIENT,
 ) -> Optional[Member]:
     """Gastzahlung als erhalten markieren. Hat ein Mitglied das Geld
-    vorgestreckt (payout_mode 'member'), sinkt dessen Guthaben um den
-    Betrag (Gegenbuchung) — bei zentraler Kasse wird nur der Status
-    gespeichert. Caller validates amount > 0 and not yet paid.
-    Returns the credited member, if any."""
-    payee = payee_info(db, gb.event.subscription)
-    recipient = None
-    if payee["member_id"]:
-        recipient = db.get(Member, payee["member_id"])
+    erhalten (recipient), sinkt dessen Guthaben um den Betrag (Gegenbuchung) —
+    bei zentraler Kasse (recipient=None) wird nur der Status gespeichert.
+    Ohne Angabe von recipient gilt payee_info. Caller validates amount > 0
+    and not yet paid. Returns the credited member, if any."""
+    if recipient is _DEFAULT_RECIPIENT:
+        payee = payee_info(db, gb.event.subscription)
+        recipient = (
+            db.get(Member, payee["member_id"]) if payee["member_id"] else None
+        )
+    if recipient is not None:
         db.add(
             Payment(
                 member_id=recipient.id,
@@ -1135,7 +1178,7 @@ def mark_guest_paid(
         recipient.credit -= amount
     gb.paid_at = utcnow()
     gb.paid_amount = amount
-    gb.paid_member_id = recipient.id if recipient else None
+    gb.paid_member_id = recipient.id if recipient is not None else None
     db.commit()
     return recipient
 

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from starlette.background import BackgroundTask
 
 from app import clock, services
@@ -985,7 +985,18 @@ async def event_participants(
         return _redirect("Termin nicht gefunden", mt="error")
     bookings = db.query(Booking).filter(Booking.event_id == event_id).all()
     guest_bookings = (
-        db.query(GuestBooking).filter(GuestBooking.event_id == event_id).all()
+        db.query(GuestBooking)
+        .options(joinedload(GuestBooking.paid_member))
+        .filter(GuestBooking.event_id == event_id)
+        .all()
+    )
+    active_members = (
+        db.query(Member)
+        .filter(Member.subscription_id == event.subscription_id, Member.is_active)
+        .order_by(Member.name)
+        .all()
+        if member.is_super
+        else []
     )
     my_charge = (
         db.query(Payment)
@@ -1004,6 +1015,7 @@ async def event_participants(
             "event": event,
             "bookings": bookings,
             "guest_bookings": guest_bookings,
+            "active_members": active_members,
             "total_booked": services.count_booked(db, event_id),
             "shares": services.event_shares(db, event),
             "tiers": services.price_tiers(event),
@@ -1285,6 +1297,7 @@ async def super_guest_paid(
     request: Request,
     gb_id: str,
     amount: float = Form(..., gt=0, le=100000),
+    recipient_id: str = Form("", max_length=20),
     member: Member = Depends(require_super),
     db: Session = Depends(get_db),
 ):
@@ -1294,14 +1307,14 @@ async def super_guest_paid(
     back = f"/member/event/{gb.event_id}/participants"
     if gb.paid_at:
         return _redirect("Bereits als bezahlt markiert", back, mt="error")
-    # Vorstreck-Modell: die Gegenbuchung senkt das Guthaben des
-    # Zahlungsempfängers — abhaken darf deshalb nur er selbst.
-    payee = services.payee_info(db, gb.event.subscription)
-    if payee["member_id"] and payee["member_id"] != member.id:
-        return _redirect(
-            f"Nur {payee['name']} kann die Zahlung als erhalten markieren", back, mt="error"
-        )
-    recipient = services.mark_guest_paid(db, gb, Decimal(str(amount)))
+    recipient, err = services.resolve_guest_payment_recipient(
+        db, gb.event.subscription, recipient_id, actor_member=member
+    )
+    if err:
+        return _redirect(err, back, mt="error")
+    recipient = services.mark_guest_paid(
+        db, gb, Decimal(str(amount)), recipient=recipient
+    )
     info = f" – Gegenbuchung bei {recipient.name}" if recipient else ""
     return _redirect(
         f"Zahlung von {gb.name} erfasst: {format_euro(amount)}{info}", back
@@ -1321,9 +1334,5 @@ async def super_guest_unpaid(
     back = f"/member/event/{gb.event_id}/participants"
     if not gb.paid_at:
         return _redirect("Nicht als bezahlt markiert", back, mt="error")
-    if gb.paid_member_id and gb.paid_member_id != member.id:
-        return _redirect(
-            "Nur der Zahlungsempfänger kann die Markierung zurücknehmen", back, mt="error"
-        )
     services.unmark_guest_paid(db, gb)
     return _redirect(f"Bezahlt-Markierung von {gb.name} zurückgenommen", back)

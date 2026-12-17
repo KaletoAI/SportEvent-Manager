@@ -221,6 +221,7 @@
                 <th>E-Mail</th>
                 <th class="num">Personen</th>
                 <th class="num">Anteil{% if not event.settled_at %} (bei aktueller Belegung){% endif %}</th>
+                <th>Bezahlt an</th>
                 <th>Bezahlt</th>
                 <th></th>
             </tr>
@@ -232,36 +233,14 @@
                 <td data-label="E-Mail">{{ g.email }}</td>
                 <td class="num" data-label="Personen">{{ g.count }}</td>
                 <td class="num" data-label="Anteil">{{ (g.count * shares.guest_share)|euro }}</td>
-                <td data-label="Bezahlt">
-                    {% if not g.confirmed_at %}
-                    <span class="badge badge-warning">⏳ Anfrage</span>
-                    <div class="actions mt-1">{{ ui.guest_request_buttons("/admin/guest-booking/" ~ g.id, g, csrf_token) }}</div>
-                    {% elif g.paid_at %}
-                    <div class="paid-form">
-                        <span class="badge badge-success">✓ {{ g.paid_amount|euro }}</span>
-                        <form method="post" action="/admin/guest-booking/{{ g.id }}/unpaid" class="inline"
-                              data-confirm="Bezahlt-Markierung von {{ g.name }} zurücknehmen?{% if g.paid_member_id %} Die Buchung im Kontoauszug wird wieder entfernt.{% endif %}">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                            <button type="submit" class="btn btn-outline btn-sm">Zurücknehmen</button>
-                        </form>
-                    </div>
-                    {% else %}
-                    <form method="post" action="/admin/guest-booking/{{ g.id }}/paid" class="paid-form"
-                          data-confirm="Zahlung von {{ g.name }} als erhalten verbuchen?">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <input type="number" name="amount" min="0.01" step="0.01" inputmode="decimal"
-                               value="{{ '%.2f'|format(g.count * shares.guest_share) }}" aria-label="Erhaltener Betrag in Euro">
-                        <button type="submit" class="btn btn-primary btn-sm">Bezahlt ✓</button>
-                    </form>
-                    {% endif %}
-                </td>
+                {{ ui.guest_paid_cells("/admin/guest-booking/" ~ g.id, g, g.count * shares.guest_share, subscription, payee, active_members, csrf_token) }}
                 <td class="cell-action">{% if not g.paid_at %}{{ ui.trash_button("/admin/guest-booking/" ~ g.id ~ "/delete", "Gastbuchung von " ~ g.name ~ " entfernen", "Gastbuchung von " ~ g.name ~ " entfernen?" ~ (" Die Abrechnung der Mitglieder bleibt unverändert, der Gast bekommt keine Zahlungsaufforderung mehr." if event.settled_at else ""), csrf_token) }}{% endif %}</td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
     </div>
-    <p class="muted small">Gastbuchungen werden nicht vom Guthaben abgezogen — Anteil per PayPal einsammeln und hier abhaken. Im Vorstreck-Modell sinkt dabei das Guthaben des Zahlungsempfängers um den erhaltenen Betrag (Gegenbuchung).</p>
+    <p class="muted small">Gastbuchungen werden nicht automatisch vom Guthaben abgezogen — Anteil per PayPal einsammeln und hier abhaken. Das Guthaben der unter „Bezahlt an“ gewählten Person sinkt um den erhaltenen Betrag (Gegenbuchung).</p>
     {% else %}
     <p class="muted">Keine Gastbuchungen.</p>
     {% endif %}

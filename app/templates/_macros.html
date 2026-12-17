@@ -197,6 +197,54 @@
 </form>
 {% endmacro %}
 
+{# Spalten „Bezahlt an“ + „Bezahlt“ in der Gastbuchungs-Tabelle pro Termin
+   (Admin + Plus-Mitglieder). require_choice erzwingt bewusste Empfängerwahl. #}
+{% macro guest_paid_cells(base, g, share, subscription, payee, active_members, csrf_token, require_choice=False) %}
+{% if not g.confirmed_at %}
+<td data-label="Bezahlt an"></td>
+<td data-label="Bezahlt">
+    <span class="badge badge-warning">⏳ Anfrage</span>
+    <div class="actions mt-1">{{ guest_request_buttons(base, g, csrf_token) }}</div>
+</td>
+{% elif g.paid_at %}
+<td data-label="Bezahlt an">{% if g.paid_member %}{{ g.paid_member.name }}{% else %}Zentrale Kasse{% endif %}</td>
+<td data-label="Bezahlt">
+    <div class="paid-form">
+        <span class="badge badge-success">✓ {{ g.paid_amount|euro }}</span>
+        <form method="post" action="{{ base }}/unpaid" class="inline"
+              data-confirm="Bezahlt-Markierung von {{ g.name }} zurücknehmen?{% if g.paid_member %} Die Buchung im Kontoauszug von {{ g.paid_member.name }} wird wieder entfernt.{% elif g.paid_member_id %} Die Buchung im Kontoauszug wird wieder entfernt.{% endif %}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn btn-outline btn-sm">Zurücknehmen</button>
+        </form>
+    </div>
+</td>
+{% else %}
+{% set allow_central = subscription.payout_mode == 'central' or not payee.member_id %}
+<td data-label="Bezahlt an">
+    <select name="recipient_id" form="paid-{{ g.id }}" class="recipient-select" aria-label="Bezahlt an"{% if require_choice %} required{% endif %}>
+        {% if require_choice %}
+        <option value="" selected disabled>— Empfänger wählen —</option>
+        {% endif %}
+        {% if allow_central %}
+        <option value="central"{% if not require_choice and not payee.member_id %} selected{% endif %}>Zentrale Kasse</option>
+        {% endif %}
+        {% for m in active_members %}
+        <option value="{{ m.id }}"{% if not require_choice and payee.member_id == m.id %} selected{% endif %}>{{ m.name }}</option>
+        {% endfor %}
+    </select>
+</td>
+<td data-label="Bezahlt">
+    <form method="post" action="{{ base }}/paid" id="paid-{{ g.id }}" class="paid-form"
+          data-confirm="Zahlung von {{ g.name }} als erhalten verbuchen?">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="number" name="amount" min="0.01" step="0.01" inputmode="decimal"
+               aria-label="Erhaltener Betrag" value="{{ '%.2f'|format(share) }}" title="Erhaltener Betrag in Euro">
+        <button type="submit" class="btn btn-primary btn-sm">Bezahlt ✓</button>
+    </form>
+</td>
+{% endif %}
+{% endmacro %}
+
 {# Gastlink mit Kopieren-Button #}
 {% macro copy_link(link, id="guest-link", label="Gastlink") %}
 <div class="copy-row mt-1">
