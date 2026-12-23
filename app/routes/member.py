@@ -580,6 +580,9 @@ async def dashboard(
             "date_override": clock.get_override(db),
             "upcoming_events": upcoming_events,
             "locked_until": locked_until,
+            "started": {
+                e.id for e in upcoming_events if services.has_started(db, e)
+            },
             "guests_locked": guests_locked,
             "release_days": services.member_release_days(sub, member),
             "guest_days": services.guest_link_days(sub),
@@ -657,6 +660,11 @@ async def book_event(
         return _redirect("Termin ist bereits abgerechnet", mt="error")
     if event.date < clock.today(db):
         return _redirect("Vergangene Termine können nicht gebucht werden", mt="error")
+    if services.has_started(db, event):
+        return _redirect(
+            "Der Termin hat bereits begonnen – Anmelden nicht mehr möglich",
+            mt="error",
+        )
     if not services.is_released(db, event, member):
         start = services.member_bookable_from(event.subscription, event, member)
         return _redirect(
@@ -923,7 +931,7 @@ async def join_waitlist(
         return _redirect("Termin nicht gefunden", mt="error")
     if event.is_cancelled or event.settled_at or event.date < clock.today(db):
         return _redirect("Für diesen Termin gibt es keine Warteliste", mt="error")
-    if clock.now(db) >= datetime.combine(event.date, event.start_time):
+    if services.has_started(db, event):
         return _redirect(
             "Der Termin hat bereits begonnen – keine Warteliste mehr", mt="error"
         )
@@ -1030,8 +1038,7 @@ async def event_participants(
             "is_past": event.date < clock.today(db),
             # Nach Beginn darf ein Super nur entfernen, solange die
             # Mindestzahl erreicht bleibt (services.removal_blocker)
-            "is_started": clock.now(db)
-            >= datetime.combine(event.date, event.start_time),
+            "is_started": services.has_started(db, event),
             "door_code": services.door_code(event),
             "payee": services.payee_info(db, event.subscription),
             "guest_link": (
@@ -1075,6 +1082,7 @@ async def super_cancel_event(
         msg = f"Termin abgesagt – Gesamtpreis um {format_euro(event.abo_budget)} reduziert"
     else:
         msg = "Termin abgesagt – Budget auf die restlichen Termine umgelegt"
+    msg += await services.notify_event_status(db, event)
     return _redirect(msg)
 
 

@@ -20,12 +20,14 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Optional
 
-from sqlalchemy import func, or_
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.emailer import (
     Mail,
     booking_removed_email,
+    event_cancelled_email,
+    event_reactivated_email,
     guest_confirmed_email,
     guest_payment_request_email,
     guest_rejected_email,
@@ -103,6 +105,13 @@ def paypal_pay_url(link: str, amount: Optional[Decimal] = None) -> str:
 # ── Capacity ───────────────────────────────────────────────────────────────
 
 
+def has_started(db: Session, event: Event) -> bool:
+    """From the start on nobody can book, wait or move up any more."""
+    from app import clock
+
+    return clock.now(db) >= datetime.combine(event.date, event.start_time)
+
+
 def count_booked(db: Session, event_id: str) -> int:
     """Total occupied spots: members (1 + their guests) plus link guests."""
     member_spots = (
@@ -157,13 +166,11 @@ def removal_blocker(db: Session, event: Event, spots: int) -> Optional[str]:
     Before the start anything goes (the recruiting mail kicks in below the
     minimum). Afterwards the event must stay at the minimum, otherwise it
     could no longer be settled (settle_blocker)."""
-    from app import clock
-
     if event.settled_at:
         return "Termin ist bereits abgerechnet"
     if event.is_cancelled:
         return "Termin ist abgesagt"
-    started = clock.now(db) >= datetime.combine(event.date, event.start_time)
+    started = has_started(db, event)
     if started and count_booked(db, event.id) - spots < event.min_participants:
         return (
             f"Dann wäre der Termin unter der Mindestzahl ({event.min_participants}) "
@@ -199,14 +206,13 @@ async def _notify_minimum_participants(
     db: Session, event: Event, previous_participants: int
 ) -> None:
     """Send one search request per address only on a new minimum shortfall."""
-    from app import clock
     from app.templates import format_date
 
     if (
         previous_participants < event.min_participants
         or event.is_cancelled
         or event.settled_at
-        or clock.now(db) >= datetime.combine(event.date, event.start_time)
+        or has_started(db, event)
     ):
         return
     participants = count_booked(db, event.id)
@@ -377,6 +383,78 @@ def reactivate_event(db: Session, event: Event) -> None:
     db.commit()
 
 
+async def notify_event_status(db: Session, event: Event) -> str:
+    """Tell everyone booked that the event was cancelled or, after a
+    reactivation, takes place after all. One mail per address, nothing once
+    the event has started. Returns the addition for the flash message.
+
+    Open guest requests only hear about the cancellation: after a
+    reactivation they still wait for a super member's decision."""
+    from app.templates import format_date
+
+    if has_started(db, event):
+        return ""
+    guests = db.query(GuestBooking).filter(GuestBooking.event_id == event.id)
+    if not event.is_cancelled:
+        guests = guests.filter(GuestBooking.confirmed_at.is_not(None))
+    # Member names and links win when a guest shares their address
+    recipients: dict[str, tuple[str, str]] = {}
+    for booking in event.bookings:
+        recipients.setdefault(
+            normalize_email(booking.member.email),
+            (booking.member.name, member_page_url(event.subscription_id, "termine")),
+        )
+    for gb in guests:
+        recipients.setdefault(
+            normalize_email(gb.email), (gb.name, guest_event_url(event))
+        )
+    recipients.pop("", None)
+    if not recipients:
+        return ""
+    label, build = (
+        ("Abgesagt", event_cancelled_email)
+        if event.is_cancelled
+        else ("Findet doch statt", event_reactivated_email)
+    )
+    sent = await send_batch(
+        event.subscription,
+        [
+            Mail(
+                email,
+                f"{label}: {format_date(event.date)} – {event.subscription.name}",
+                build(
+                    clean_name(name),
+                    event.date.strftime("%d.%m.%Y"),
+                    event.start_time.strftime("%H:%M"),
+                    url=url,
+                ),
+            )
+            for email, (name, url) in recipients.items()
+        ],
+    )
+    if sent < len(recipients):
+        return (
+            f" – Achtung: nur {sent} von {len(recipients)} Personen "
+            "per Mail erreicht"
+        )
+    persons = "Person" if sent == 1 else "Personen"
+    return f" – {sent} {persons} per Mail informiert"
+
+
+async def remove_future_bookings(db: Session, member: Member) -> int:
+    """Free the spots of a deactivated member in every event that hasn't
+    started yet (cancelled ones too, they may be reactivated). Events
+    already played stay booked and get settled. Returns how many."""
+    bookings = [
+        b
+        for b in member.bookings
+        if not b.event.settled_at and not has_started(db, b.event)
+    ]
+    for booking in bookings:
+        await remove_booking(db, booking)
+    return len(bookings)
+
+
 def create_extra_event(
     db: Session,
     subscription: Subscription,
@@ -414,18 +492,22 @@ def create_extra_event(
 # ── Abo guest link ─────────────────────────────────────────────────────────
 
 
-def next_guest_event(
-    db: Session, subscription: Subscription, today: date
-) -> Optional[Event]:
-    """The event the Abo-wide guest link points to: the next one that is
-    neither cancelled nor settled (extra events included)."""
+def next_guest_event(db: Session, subscription: Subscription) -> Optional[Event]:
+    """The event the Abo-wide guest link points to: the next one that has
+    not started and is neither cancelled nor settled (extra events included)."""
+    from app import clock
+
+    now = clock.now(db)
     return (
         db.query(Event)
         .filter(
             Event.subscription_id == subscription.id,
             Event.is_cancelled.is_(False),
             Event.settled_at.is_(None),
-            Event.date >= today,
+            or_(
+                Event.date > now.date(),
+                and_(Event.date == now.date(), Event.start_time > now.time()),
+            ),
         )
         .order_by(Event.date, Event.start_time)
         .first()
@@ -693,7 +775,7 @@ async def promote_from_waitlist(db: Session, event: Event) -> list[Member]:
         return []
     # Once it has started nobody can react any more — a no-show removed
     # then must not book (and charge) someone who isn't there
-    if clock.now(db) >= datetime.combine(event.date, event.start_time):
+    if has_started(db, event):
         return []
     promoted = []
     while free_spots(db, event) > 0:

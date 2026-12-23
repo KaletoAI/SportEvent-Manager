@@ -29,6 +29,8 @@ ALL_MAILS = [
         "Gustav", "06.10.2026", "18:00", 2, "12,00 €", "pay@example.com", door_code="4711"
     ),
     emailer.guest_rejected_email("Gustav", "06.10.2026"),
+    emailer.event_cancelled_email("Anna", "06.10.2026", "18:00"),
+    emailer.event_reactivated_email("Anna", "06.10.2026", "18:00"),
     emailer.guest_reminder_email("Gustav", "06.10.2026", "18:00", 2, "4711", ["Anna"]),
 ]
 

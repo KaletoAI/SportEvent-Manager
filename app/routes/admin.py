@@ -835,8 +835,14 @@ async def update_member(
         )
     services.upsert_person(db, name, email, paypal_address)
     db.commit()
+    info = ""
+    if not member.is_active:
+        removed = await services.remove_future_bookings(db, member)
+        if removed:
+            plural = "en" if removed > 1 else ""
+            info = f" – {removed} künftige Anmeldung{plural} entfernt"
     return _redirect(
-        f"Mitglied „{name}“ gespeichert",
+        f"Mitglied „{name}“ gespeichert{info}",
         f"/admin/subscription/{member.subscription_id}",
     )
 
@@ -1007,6 +1013,7 @@ async def event_detail(
             "waitlist": services.waitlist_entries(db, event_id),
             "tiers": services.price_tiers(event),
             "settle_blocker": services.settle_blocker(db, event),
+            "is_started": services.has_started(db, event),
             "today": clock.today(db),
             "date_override": clock.get_override(db),
             "msg": msg,
@@ -1040,6 +1047,7 @@ async def cancel_event(
         )
     else:
         msg = "Termin abgesagt – Budget auf die restlichen Termine umgelegt"
+    msg += await services.notify_event_status(db, event)
     return _redirect(msg, back)
 
 
@@ -1056,7 +1064,8 @@ async def reactivate_event(
     if not event.is_cancelled:
         return _redirect("Termin ist nicht abgesagt", back, mt="error")
     services.reactivate_event(db, event)
-    return _redirect("Termin reaktiviert", back)
+    info = await services.notify_event_status(db, event)
+    return _redirect(f"Termin reaktiviert{info}", back)
 
 
 @router.post("/event/{event_id}/capacity", dependencies=[Depends(require_admin)])

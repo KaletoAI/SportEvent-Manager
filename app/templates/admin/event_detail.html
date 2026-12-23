@@ -52,6 +52,7 @@
         {{ ui.cancel_buttons("/admin/event/" ~ event.id ~ "/cancel", event, csrf_token) }}
         {% endif %}
     </div>
+    {% if not is_started and not event.settled_at %}<p class="muted small mt-1">{% if event.is_cancelled %}Reaktivieren{% else %}Absagen{% endif %}: Alle Angemeldeten bekommen eine E-Mail.</p>{% endif %}
     {% if settle_blocker and not event.settled_at and not event.is_cancelled %}<p class="muted small mt-1">Abrechnen: {{ settle_blocker }}</p>{% endif %}
 
     <form method="post" action="/admin/event/{{ event.id }}/door-code" class="form-inline mt-1">

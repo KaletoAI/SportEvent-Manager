@@ -9,8 +9,8 @@
 </div>
 {% elif expired %}
 <div class="card narrow mt-1">
-    <h2>Termin vorbei</h2>
-    <p>Der Termin am {{ event.date|date_de }} liegt in der Vergangenheit — eine Buchung ist nicht mehr möglich.</p>
+    <h2>Nicht mehr buchbar</h2>
+    <p>Der Termin am {{ event.date|date_de }} hat bereits begonnen oder ist vorbei — eine Buchung ist nicht mehr möglich.</p>
 </div>
 {% else %}
 <div class="stat-grid">

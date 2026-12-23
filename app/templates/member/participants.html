@@ -31,13 +31,14 @@
     {% if not event.is_extra %}
     <p class="muted small">Fällt der Termin aus? Zwei Möglichkeiten: den Abo-Gesamtpreis um das Termin-Budget ({{ event.abo_budget|euro }}) reduzieren, oder das Budget auf die restlichen Termine umlegen (die werden dann teurer).</p>
     {% endif %}
+    {% if not is_started %}<p class="muted small">Alle Angemeldeten bekommen eine E-Mail.</p>{% endif %}
     <div class="actions mt-1">
         {{ ui.cancel_buttons("/member/event/" ~ event.id ~ "/cancel", event, csrf_token) }}
     </div>
 </div>
 {% endif %}
 
-{% if guest_link and not event.is_cancelled and not is_past and not event.settled_at %}
+{% if guest_link and not event.is_cancelled and not is_started and not event.settled_at %}
 <div class="card">
     <h2>Gastlink</h2>
     <p class="muted small">Diesen Link kannst du an Gäste weitergeben — Buchung ohne Konto:</p>

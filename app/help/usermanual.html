@@ -296,6 +296,11 @@ Zeitraums. Danach trägt er die Mitglieder ein.</p>
 infrage kommen soll), ein <strong>Startguthaben</strong> und die Angabe, ob
 die Person <strong>Super-Mitglied</strong> sein soll.</p>
 
+<p>Steigt jemand aus, entfernt der Admin den Haken <strong>Aktiv</strong>. Damit
+endet der Zugang, und die Anmeldungen für künftige Termine fallen weg; frei
+gewordene Plätze gehen an die Warteliste. Schon gespielte Termine werden noch
+abgerechnet.</p>
+
 <p>Auf der Abo-Seite steht außerdem der <strong>Gast-Link fürs ganze
 Abo</strong> zum Kopieren. Mit <em>Link neu erzeugen</em> wird er ersetzt —
 der alte funktioniert dann nicht mehr, falls er in falsche Hände geraten ist.</p>
@@ -450,7 +455,9 @@ Plätze, den Maximalpreis pro Person und deinen Status. Braucht die Halle einen
 Code, steht er als <strong>🔑 Türcode</strong> dabei, bei deinen Anmeldungen
 unter „Meine“ und in der Terminbeschreibung im Kalender-Abo ebenfalls.
 Schaltet dein Abo Termine mit Vorlauf frei, steht bei noch gesperrten Terminen
-<strong>„Buchbar ab …“</strong> statt des Anmelden-Knopfs.</p>
+<strong>„Buchbar ab …“</strong> statt des Anmelden-Knopfs.
+Ab Terminbeginn ist keine Anmeldung mehr möglich, dann steht dort
+<strong>„Hat begonnen“</strong>.</p>
 
 <div class="figrow">
   <figure>
@@ -747,6 +754,10 @@ Geld passiert:</p>
 </tbody>
 </table>
 
+<p>Sagst du vor Terminbeginn ab, bekommen alle Angemeldeten und Gäste mit
+E-Mail-Adresse automatisch eine Mail. Reaktiviert der Admin den Termin wieder,
+erfahren sie auch das.</p>
+
 <h4>Zusatztermine anlegen</h4>
 <p>Ein Zusatztermin liegt <strong>außerhalb</strong> des Abo-Gesamtpreises: Er
 bekommt sein eigenes Budget, und alle Teilnehmer zahlen denselben Anteil —
@@ -936,6 +947,12 @@ oder zahlen musst du dort selbst.</p>
   <td>Wenn ein Super-Mitglied deine Anmeldung entfernt hat, z. B. weil du nicht da warst.</td>
   <td>Mitglied bzw. Gast mit E-Mail</td>
   <td>Nichts — für diesen Termin zahlst du nichts. War es ein Versehen, sag dem Super-Mitglied Bescheid.</td>
+</tr>
+<tr>
+  <td class="nowrap"><strong>Abgesagt</strong></td>
+  <td>Wenn ein Termin vor seinem Beginn abgesagt wird. Wird er wieder aktiviert, kommt „Findet doch statt“.</td>
+  <td>Angemeldete Mitglieder und Gäste mit E-Mail</td>
+  <td>Nichts — der Termin fällt aus und wird nicht abgerechnet. Bei „Findet doch statt“ gilt deine Anmeldung weiter; abmelden, wenn du nicht mehr kannst.</td>
 </tr>
 <tr>
   <td class="nowrap"><strong>Abrechnung</strong></td>

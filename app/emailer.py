@@ -464,3 +464,32 @@ def booking_removed_email(
     )
     _link(doc, "Zum Dashboard", url)
     return doc.render()
+
+
+def event_cancelled_email(
+    name: str, event_date: str, start_time: str, url: str = ""
+) -> MailContent:
+    doc = MailDoc(f"Abgesagt: Termin {event_date}", name)
+    doc.p(
+        f"der Termin am {event_date} um {start_time} Uhr wurde abgesagt und "
+        "findet nicht statt. Du musst dich nicht abmelden, und für diesen "
+        "Termin wird dir nichts abgerechnet."
+    )
+    _link(doc, "Termin ansehen", url)
+    return doc.render()
+
+
+def event_reactivated_email(
+    name: str, event_date: str, start_time: str, url: str = ""
+) -> MailContent:
+    doc = MailDoc(f"Findet doch statt: Termin {event_date}", name)
+    doc.p(
+        f"der abgesagte Termin am {event_date} um {start_time} Uhr findet nun "
+        "doch statt. Deine Anmeldung gilt weiterhin."
+    )
+    doc.small(
+        "Falls du nicht mehr kommen kannst, melde dich bitte ab oder gib dem "
+        "Organisator Bescheid."
+    )
+    _link(doc, "Termin ansehen", url)
+    return doc.render()

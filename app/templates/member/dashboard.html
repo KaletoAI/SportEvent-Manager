@@ -106,6 +106,8 @@
                 <span class="muted small">Abmelden nicht mehr möglich</span>
                 {% endif %}
                 {% endif %}
+                {% elif event.id in started %}
+                <span class="badge badge-muted">Hat begonnen</span>
                 {% elif event.id in locked_until and event.id not in waitlist_pos %}
                 <span class="badge badge-info">Buchbar ab {{ locked_until[event.id]|date_de }}</span>
                 {% elif free_by_event[event.id] > 0 and event.id not in locked_until %}

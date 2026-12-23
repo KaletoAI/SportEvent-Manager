@@ -49,7 +49,7 @@ def _event_page(request: Request, db: Session, event: Event, msg: str, mt: str):
             "needs_approval": total_booked >= event.min_participants,
             "max_share": services.guest_max_share(event),
             "cancelled": False,
-            "expired": bool(event.settled_at) or event.date < clock.today(db),
+            "expired": bool(event.settled_at) or services.has_started(db, event),
             # rolling release: not bookable yet → first day it will be
             "locked_until": services.guest_locked_until(db, event),
             "msg": msg,
@@ -76,7 +76,7 @@ async def guest_abo_page(
     if not sub:
         raise HTTPException(status_code=404, detail="Link nicht gefunden")
     today = clock.today(db)
-    event = services.next_guest_event(db, sub, today)
+    event = services.next_guest_event(db, sub)
     if event and services.guest_release_date(sub, event) <= today:
         return _event_page(request, db, event, msg, mt)
     return TemplateResponse(
@@ -138,6 +138,8 @@ async def guest_booking(
         return back("Termin ist abgesagt")
     if event.settled_at or event.date < clock.today(db):
         return back("Termin liegt in der Vergangenheit")
+    if services.has_started(db, event):
+        return back("Der Termin hat bereits begonnen – Buchen nicht mehr möglich")
     locked_until = services.guest_locked_until(db, event)
     if locked_until:
         return back(f"Dieser Termin ist erst ab {format_date(locked_until)} buchbar")
