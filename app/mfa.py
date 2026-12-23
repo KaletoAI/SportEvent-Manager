@@ -56,7 +56,7 @@ def required(db: Session) -> bool:
 def _matching_step(secret: str, code: str) -> Optional[int]:
     """Time step the code belongs to (±1 step for clock drift), or None."""
     code = (code or "").strip().replace(" ", "")
-    if len(code) != 6 or not code.isdigit():
+    if len(code) != 6 or not (code.isascii() and code.isdigit()):
         return None
     totp = pyotp.TOTP(secret)
     now_step = int(time.time()) // totp.interval

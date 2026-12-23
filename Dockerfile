@@ -2,6 +2,10 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# Termine sind naive deutsche Ortszeit (app/clock.py) — in UTC lägen alle
+# Fristen ein bis zwei Stunden daneben
+ENV TZ=Europe/Berlin
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

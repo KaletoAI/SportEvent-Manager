@@ -18,6 +18,14 @@ from fastapi.responses import RedirectResponse
 from app.config import settings
 
 
+def safe_equal(a: str, b: str) -> bool:
+    """Constant-time comparison of client input. hmac.compare_digest raises
+    TypeError for non-ASCII str (umlauts → HTTP 500), so compare bytes."""
+    return hmac.compare_digest(
+        a.encode("utf-8", "surrogatepass"), b.encode("utf-8", "surrogatepass")
+    )
+
+
 def flash_signature(msg: str, mt: str) -> str:
     return hmac.new(
         settings.secret_key.encode(), f"{mt}:{msg}".encode(), hashlib.sha256
@@ -39,7 +47,7 @@ def flash_is_authentic(request: Request, msg: str) -> bool:
         return True  # set by the route itself, not taken from the URL
     mt = request.query_params.get("mt", "success")
     sig = request.query_params.get("sig", "")
-    return hmac.compare_digest(sig, flash_signature(msg, mt))
+    return safe_equal(sig, flash_signature(msg, mt))
 
 
 def public_base_url(request: Request) -> str:

@@ -1,6 +1,5 @@
 """Authentication: server-side sessions, rate limiting and CSRF verification."""
 
-import hmac
 import secrets
 import time as time_module
 from collections import deque
@@ -15,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.models.models import LoginToken, Member, UserSession, utcnow
-from app.web import DEFAULT_MEMBER_PAGE, client_ip
+from app.web import DEFAULT_MEMBER_PAGE, client_ip, safe_equal
 
 SESSION_COOKIE = "session"
 CSRF_COOKIE = "csrf_token"
@@ -229,5 +228,5 @@ def verify_csrf(
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return
     cookie = request.cookies.get(CSRF_COOKIE)
-    if not cookie or not csrf_token or not hmac.compare_digest(cookie, csrf_token):
+    if not cookie or not csrf_token or not safe_equal(cookie, csrf_token):
         raise HTTPException(status_code=400, detail="CSRF-Prüfung fehlgeschlagen")

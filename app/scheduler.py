@@ -141,20 +141,34 @@ async def auto_settle_events(db) -> int:
     return settled
 
 
+async def _purge_persons(db) -> None:
+    # Deleting is irreversible — never on the admin's test date, which
+    # may sit months ahead and would expire real entries early.
+    if clock.get_override(db) is None:
+        deleted = services.purge_stale_persons(db)
+        if deleted:
+            logger.info("Person retention: %d persons deleted", deleted)
+
+
+async def _purge_expired(db) -> None:
+    purge_expired(db)
+
+
 async def run_jobs() -> None:
+    """Run every job; a failing one must not keep the others from running."""
     db = SessionLocal()
     try:
-        await send_cancel_reminders(db)
-        await auto_settle_events(db)
-        # Deleting is irreversible — never on the admin's test date, which
-        # may sit months ahead and would expire real entries early.
-        if clock.get_override(db) is None:
-            deleted = services.purge_stale_persons(db)
-            if deleted:
-                logger.info("Person retention: %d persons deleted", deleted)
-        purge_expired(db)
-    except Exception:
-        logger.exception("Scheduler run failed")
+        for job in (
+            send_cancel_reminders,
+            auto_settle_events,
+            _purge_persons,
+            _purge_expired,
+        ):
+            try:
+                await job(db)
+            except Exception:
+                logger.exception("Scheduler job %s failed", job.__name__)
+                db.rollback()
     finally:
         db.close()
 

@@ -165,7 +165,7 @@
         </div>
         <div class="meta">
             {% if multi_abo %}<strong>{{ b.event.subscription.name }}</strong>{% endif %}
-            {% if b.guest_count %}{% if multi_abo %} · {% endif %}+{{ b.guest_count }} Gast{% if b.guest_count > 1 %}e{% endif %}{% endif %}
+            {% if b.guest_count %}{% if multi_abo %} · {% endif %}+{{ b.guest_count }} {{ "Gast" if b.guest_count == 1 else "Gäste" }}{% endif %}
             {% if door_code and not b.event.is_cancelled %}{% if multi_abo or b.guest_count %} · {% endif %}<span class="door-code">🔑 Türcode <strong>{{ door_code }}</strong></span>{% endif %}
         </div>
     </div>
@@ -198,7 +198,7 @@
         <div class="meta">
             {% if multi_abo %}<strong>{{ e.subscription.name }}</strong> · {% endif %}
             {{ count }} Teilnehmer
-            {% if charge is not none %} · dein Anteil: {{ (-charge)|euro }}{% elif item.booking %} · du warst angemeldet{% if item.booking.guest_count %} (+{{ item.booking.guest_count }} Gast{% if item.booking.guest_count > 1 %}e{% endif %}){% endif %}{% endif %}
+            {% if charge is not none %} · dein Anteil: {{ (-charge)|euro }}{% elif item.booking %} · du warst angemeldet{% if item.booking.guest_count %} (+{{ item.booking.guest_count }} {{ "Gast" if item.booking.guest_count == 1 else "Gäste" }}){% endif %}{% endif %}
         </div>
     </div>
 </div>

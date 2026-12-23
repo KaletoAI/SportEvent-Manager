@@ -17,7 +17,12 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
-      - EMAIL_FROM=${EMAIL_FROM:-}
+      - EMAIL_FROM=${EMAIL_FROM:-noreply@sportabo.example.com}
+      - PRIVACY_NAME=${PRIVACY_NAME:-}
+      - PRIVACY_ADDRESS=${PRIVACY_ADDRESS:-}
+      - PRIVACY_EMAIL=${PRIVACY_EMAIL:-}
+      - PRIVACY_HOSTING=${PRIVACY_HOSTING:-}
+      - DATA_RETENTION_MONTHS=${DATA_RETENTION_MONTHS:-12}
     restart: unless-stopped
 
   caddy:

@@ -1,6 +1,5 @@
 """Member routes: passwordless login, dashboard, bookings, super functions."""
 
-import hmac
 import secrets
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -43,6 +42,7 @@ from app.web import (
     flash_redirect,
     parse_clock,
     public_base_url,
+    safe_equal,
     safe_next,
 )
 from app.models.models import (
@@ -206,7 +206,7 @@ async def login_with_code(
         .all()
     )
     match = next(
-        (t for t in tokens if hmac.compare_digest(t.code, code)), None
+        (t for t in tokens if safe_equal(t.code, code)), None
     )
     if not match:
         # Count the miss on every open token of this address; after
@@ -543,6 +543,8 @@ async def dashboard(
             .filter(
                 Event.subscription_id == member.subscription_id,
                 Booking.cancel_requested_at.isnot(None),
+                Event.is_cancelled.is_(False),
+                Event.settled_at.is_(None),
             )
             .order_by(Event.date)
             .all()
@@ -814,7 +816,7 @@ async def switch_membership(
 async def confirm_transfer_received(
     request: Request,
     payer_id: str = Form(...),
-    amount: float = Form(..., gt=0, le=100000),
+    amount: float = Form(..., ge=0.01, le=100000),
     note: str = Form("", max_length=200),
     member: Member = Depends(require_member),
     db: Session = Depends(get_db),
@@ -829,9 +831,9 @@ async def confirm_transfer_received(
         or payer.id == member.id
     ):
         return _redirect("Ungültiger Zahler", mt="error")
-    services.record_transfer(db, payer, member, Decimal(str(amount)), note)
+    services.record_transfer(db, payer, member, services.to_money(amount), note)
     return _redirect(
-        f"Zahlungseingang bestätigt: {payer.name} → du, {format_euro(amount)}"
+        f"Zahlungseingang bestätigt: {payer.name} → du, {format_euro(services.to_money(amount))}"
     )
 
 
@@ -921,6 +923,10 @@ async def join_waitlist(
         return _redirect("Termin nicht gefunden", mt="error")
     if event.is_cancelled or event.settled_at or event.date < clock.today(db):
         return _redirect("Für diesen Termin gibt es keine Warteliste", mt="error")
+    if clock.now(db) >= datetime.combine(event.date, event.start_time):
+        return _redirect(
+            "Der Termin hat bereits begonnen – keine Warteliste mehr", mt="error"
+        )
     if not services.is_released(db, event, member):
         start = services.member_bookable_from(event.subscription, event, member)
         return _redirect(
@@ -1164,13 +1170,16 @@ async def super_create_extra_event(
             day,
             start,
             duration_minutes,
-            Decimal(str(budget)),
+            services.to_money(budget),
             max_participants,
             min_participants,
         )
     except IntegrityError:
         db.rollback()
         return _redirect("An diesem Tag existiert bereits ein Termin", back, mt="error")
+    except OverflowError:  # Ende nach dem 31.12.9999
+        db.rollback()
+        return _redirect("Ungültiges Datum oder Uhrzeit", back, mt="error")
     return _redirect("Zusatztermin angelegt", back)
 
 
@@ -1201,6 +1210,8 @@ async def super_confirm_guest_booking(
     back = _guest_request_back(gb, ret)
     if gb.confirmed_at:
         return _redirect("Gastbuchung ist bereits bestätigt", back, mt="error")
+    if gb.event.is_cancelled:
+        return _redirect("Termin ist abgesagt", back, mt="error")
     await services.confirm_guest_booking(db, gb)
     return _redirect(f"Gastbuchung von {gb.name} bestätigt", back)
 
@@ -1296,7 +1307,7 @@ async def super_remove_guest_booking(
 async def super_guest_paid(
     request: Request,
     gb_id: str,
-    amount: float = Form(..., gt=0, le=100000),
+    amount: float = Form(..., ge=0.01, le=100000),
     recipient_id: str = Form("", max_length=20),
     member: Member = Depends(require_super),
     db: Session = Depends(get_db),
@@ -1305,6 +1316,8 @@ async def super_guest_paid(
     if not gb or gb.event.subscription_id != member.subscription_id:
         return _redirect("Gastbuchung nicht gefunden", mt="error")
     back = f"/member/event/{gb.event_id}/participants"
+    if not gb.confirmed_at:
+        return _redirect("Gast-Anfrage ist noch nicht bestätigt", back, mt="error")
     if gb.paid_at:
         return _redirect("Bereits als bezahlt markiert", back, mt="error")
     recipient, err = services.resolve_guest_payment_recipient(
@@ -1313,11 +1326,11 @@ async def super_guest_paid(
     if err:
         return _redirect(err, back, mt="error")
     recipient = services.mark_guest_paid(
-        db, gb, Decimal(str(amount)), recipient=recipient
+        db, gb, services.to_money(amount), recipient=recipient
     )
     info = f" – Gegenbuchung bei {recipient.name}" if recipient else ""
     return _redirect(
-        f"Zahlung von {gb.name} erfasst: {format_euro(amount)}{info}", back
+        f"Zahlung von {gb.name} erfasst: {format_euro(services.to_money(amount))}{info}", back
     )
 
 

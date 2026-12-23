@@ -1,6 +1,5 @@
 """Admin routes: login, subscription management, events, settlement, stats."""
 
-import hmac
 import secrets
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -27,7 +26,7 @@ from app.auth import (
 from app.config import settings
 from app.database import get_db
 from app.templates import TemplateResponse, format_euro
-from app.web import flash_redirect, parse_clock, public_base_url
+from app.web import flash_redirect, parse_clock, public_base_url, safe_equal
 from app.models.models import (
     Booking,
     Event,
@@ -78,7 +77,7 @@ async def login(
     opens a session that (in production) only reaches the setup page."""
     check_login_rate_limit(request, "admin")
     enrolled = mfa.is_enrolled(db)
-    password_ok = hmac.compare_digest(password, settings.admin_password)
+    password_ok = safe_equal(password, settings.admin_password)
     if password_ok and (not enrolled or mfa.verify(db, code)):
         session = create_session(db, is_admin=True, mfa_verified=enrolled)
         target = "/admin/dashboard"
@@ -208,8 +207,8 @@ def _apply_subscription_form(sub: Subscription, f: dict) -> Optional[str]:
     sub.duration_minutes = f["duration_minutes"]
     sub.start_date = first
     sub.end_date = last
-    sub.default_price = Decimal(str(f["default_price"]))
-    sub.abo_price = Decimal(str(f["abo_price"]))
+    sub.default_price = services.to_money(f["default_price"])
+    sub.abo_price = services.to_money(f["abo_price"])
     sub.max_participants = f["max_participants"]
     sub.min_participants = f["min_participants"]
     sub.cancel_hours_free = f["cancel_hours_free"]
@@ -648,7 +647,7 @@ async def create_member(
     db.add(member)
     services.upsert_person(db, name, email, paypal_address)
     db.flush()
-    start_credit = Decimal(str(credit))
+    start_credit = services.to_money(credit)
     if start_credit:
         db.add(
             Payment(
@@ -710,7 +709,7 @@ async def add_existing_member(
     )
     db.add(member)
     db.flush()
-    start_credit = Decimal(str(credit))
+    start_credit = services.to_money(credit)
     if start_credit:
         db.add(
             Payment(
@@ -855,7 +854,7 @@ async def add_member_credit(
     member = db.query(Member).filter(Member.id == member_id).first()
     if not member:
         return _redirect("Mitglied nicht gefunden", mt="error")
-    delta = Decimal(str(amount))
+    delta = services.to_money(amount)
     if not delta:
         return _redirect(
             "Betrag darf nicht 0 sein",
@@ -926,7 +925,7 @@ async def record_member_transfer(
     request: Request,
     member_id: str,
     payee_id: str = Form(...),
-    amount: float = Form(..., gt=0, le=100000),
+    amount: float = Form(..., ge=0.01, le=100000),
     note: str = Form("", max_length=200),
     db: Session = Depends(get_db),
 ):
@@ -942,9 +941,9 @@ async def record_member_transfer(
             f"/admin/member/{member_id}/edit",
             mt="error",
         )
-    services.record_transfer(db, payer, payee, Decimal(str(amount)), note)
+    services.record_transfer(db, payer, payee, services.to_money(amount), note)
     return _redirect(
-        f"Zahlung erfasst: {payer.name} → {payee.name} {format_euro(amount)}",
+        f"Zahlung erfasst: {payer.name} → {payee.name} {format_euro(services.to_money(amount))}",
         f"/admin/member/{member_id}/edit",
     )
 
@@ -1122,11 +1121,12 @@ async def settle_event(
         return _redirect(blocker, f"/admin/event/{event_id}", mt="error")
 
     charged, total, sent = await services.settle_and_notify(db, event)
-    mail_info = (
-        f", {sent} E-Mails versendet"
-        if sent
-        else " (kein SMTP konfiguriert – keine E-Mails)"
-    )
+    if event.subscription.payment_mail_mode == "manual":
+        mail_info = " – Zahlungsaufforderungen verschickst du per Knopf"
+    elif sent:
+        mail_info = f", {sent} E-Mails versendet"
+    else:
+        mail_info = " (kein SMTP konfiguriert – keine E-Mails)"
     return _redirect(
         f"{charged} Buchungen abgerechnet, gesamt {format_euro(total)}{mail_info}",
         f"/admin/event/{event_id}",
@@ -1167,13 +1167,16 @@ async def create_extra_event(
             day,
             start,
             duration_minutes,
-            Decimal(str(budget)),
+            services.to_money(budget),
             max_participants,
             min_participants,
         )
     except IntegrityError:
         db.rollback()
         return _redirect("An diesem Tag existiert bereits ein Termin", back, mt="error")
+    except OverflowError:  # Ende nach dem 31.12.9999
+        db.rollback()
+        return _redirect("Ungültiges Datum oder Uhrzeit", back, mt="error")
     return _redirect("Zusatztermin angelegt", back)
 
 
@@ -1326,6 +1329,8 @@ async def admin_confirm_guest_booking(
     back = f"/admin/event/{gb.event_id}"
     if gb.confirmed_at:
         return _redirect("Gastbuchung ist bereits bestätigt", back, mt="error")
+    if gb.event.is_cancelled:
+        return _redirect("Termin ist abgesagt", back, mt="error")
     await services.confirm_guest_booking(db, gb)
     return _redirect(f"Gastbuchung von {gb.name} bestätigt", back)
 
@@ -1356,7 +1361,7 @@ async def admin_reject_guest_booking(
 async def admin_guest_paid(
     request: Request,
     gb_id: str,
-    amount: float = Form(..., gt=0, le=100000),
+    amount: float = Form(..., ge=0.01, le=100000),
     recipient_id: str = Form("", max_length=20),
     db: Session = Depends(get_db),
 ):
@@ -1364,6 +1369,8 @@ async def admin_guest_paid(
     if not gb:
         return _redirect("Gastbuchung nicht gefunden", mt="error")
     back = f"/admin/event/{gb.event_id}"
+    if not gb.confirmed_at:
+        return _redirect("Gast-Anfrage ist noch nicht bestätigt", back, mt="error")
     if gb.paid_at:
         return _redirect("Bereits als bezahlt markiert", back, mt="error")
     recipient, err = services.resolve_guest_payment_recipient(
@@ -1372,11 +1379,11 @@ async def admin_guest_paid(
     if err:
         return _redirect(err, back, mt="error")
     recipient = services.mark_guest_paid(
-        db, gb, Decimal(str(amount)), recipient=recipient
+        db, gb, services.to_money(amount), recipient=recipient
     )
     info = f" – Gegenbuchung bei {recipient.name}" if recipient else ""
     return _redirect(
-        f"Zahlung von {gb.name} erfasst: {format_euro(amount)}{info}", back
+        f"Zahlung von {gb.name} erfasst: {format_euro(services.to_money(amount))}{info}", back
     )
 
 

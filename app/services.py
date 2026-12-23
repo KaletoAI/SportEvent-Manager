@@ -312,6 +312,12 @@ def _cents(value: Decimal) -> Decimal:
     return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def to_money(value: float) -> Decimal:
+    """Amount from a form field, rounded to cents. SQLite stores whatever
+    it gets, so an unrounded 0.001 would end up in ledger and balance."""
+    return _cents(Decimal(str(value)))
+
+
 def recompute_budgets(db: Session, subscription: Subscription) -> None:
     """Spread the Abo totals over the open regular events.
 
@@ -501,12 +507,14 @@ def guest_needs_approval(db: Session, event: Event) -> bool:
 
 
 def pending_guest_bookings(db: Session, subscription_id: str) -> list[GuestBooking]:
-    """Open guest requests of an Abo, next event first."""
+    """Open guest requests of an Abo (cancelled events excluded), next
+    event first."""
     return (
         db.query(GuestBooking)
         .join(Event)
         .filter(
             Event.subscription_id == subscription_id,
+            Event.is_cancelled.is_(False),
             GuestBooking.confirmed_at.is_(None),
         )
         .order_by(Event.date, GuestBooking.created_at)
@@ -682,6 +690,10 @@ async def promote_from_waitlist(db: Session, event: Event) -> list[Member]:
     from app import clock
 
     if event.is_cancelled or event.settled_at or event.date < clock.today(db):
+        return []
+    # Once it has started nobody can react any more — a no-show removed
+    # then must not book (and charge) someone who isn't there
+    if clock.now(db) >= datetime.combine(event.date, event.start_time):
         return []
     promoted = []
     while free_spots(db, event) > 0:
@@ -1430,11 +1442,23 @@ async def send_payment_requests(
         for g in open_guests
         if g["email"]
     ]
-    sent = await send_batch(subscription, mails)
-    if sent:
-        subscription.last_payment_request_at = utcnow()
-        db.commit()
-    return len(open_debts) + len(open_guests), sent
+    recipients = len(open_debts) + len(open_guests)
+    if not mails:
+        return recipients, 0
+    # Claim the send BEFORE awaiting SMTP: a second request arriving
+    # meanwhile then carries a stale last_sent and is refused. Undone when
+    # nothing went out.
+    previous = subscription.last_payment_request_at
+    subscription.last_payment_request_at = utcnow()
+    db.commit()
+    sent = 0
+    try:
+        sent = await send_batch(subscription, mails)
+    finally:
+        if not sent:
+            subscription.last_payment_request_at = previous
+            db.commit()
+    return recipients, sent
 
 
 PAYMENT_REQUEST_STALE = (
